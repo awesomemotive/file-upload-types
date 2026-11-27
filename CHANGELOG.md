@@ -1,13 +1,14 @@
 # Changelog
 All notable changes to this project will be documented in this file, formatted via [this recommendation](https://keepachangelog.com/).
 
-## [1.6.0] (UNRELEASED) - 2024-XX-XX
+## [1.6.0] (UNRELEASED) - 2026-XX-XX
 ### Added
-- Include svg in images defined with wp_get_ext_types if svg is enabled.
+- Include svg in images defined with wp_get_ext_types if svg is enabled. #90
 
 ### Fixed
-- Fill color in uploaded svg files.
-- It was unable to use file extensions in capital letters.
+- Fill color in uploaded svg files. #92
+- It was unable to use file extensions in capital letters. #95
+- Misspelled "Comma-Separated Values" file type description. #96
 
 ## [1.5.0] - 2024-10-23
 ### Fixed

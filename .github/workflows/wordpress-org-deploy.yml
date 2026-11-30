@@ -7,6 +7,11 @@ on:
         description: 'The version to deploy (e.g. 1.5.0)'
         required: true
         type: string
+      dry_run:
+        description: 'Build and prepare the SVN commit without committing it'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   check-user:
@@ -85,6 +90,8 @@ jobs:
 
       - name: WordPress Plugin Deploy
         uses: 10up/action-wordpress-plugin-deploy@stable
+        with:
+          dry-run: ${{ inputs.dry_run }}
         env:
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}

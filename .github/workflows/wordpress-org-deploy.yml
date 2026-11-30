@@ -45,9 +45,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20.19.1'
+          node-version: '24'
 
-      - run: npm install -g npm@10.9.2
+      - run: npm install -g npm@^11.10.0
 
       - name: Install PHP 7.4 and dependencies
         run: |

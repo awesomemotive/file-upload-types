@@ -4,8 +4,6 @@
 import gulp from 'gulp';
 import cached from 'gulp-cached';
 import debug from 'gulp-debug';
-import imagemin from 'gulp-imagemin';
-import packageJSON from './package.json' assert { type: 'json' };
 import process from 'child_process';
 import rename from 'gulp-rename';
 import gulpSass from 'gulp-sass';
@@ -14,6 +12,10 @@ import uglify from 'gulp-uglify';
 import zip from 'gulp-zip';
 import sassCompiler from 'sass';
 import composer from 'gulp-composer';
+import { createRequire } from 'module';
+
+const require     = createRequire( import.meta.url );
+const packageJSON = require( './package.json' );
 
 const exec = process.exec;
 const sass = gulpSass( sassCompiler );
@@ -80,9 +82,6 @@ const plugin = {
 	js: [
 		'assets/js/*.js',
 		'!assets/js/*.min.js'
-	],
-	images: [
-		'assets/images/**/*',
 	]
 };
 
@@ -118,18 +117,6 @@ gulp.task( 'js', function() {
 		} ) )
 		.pipe( gulp.dest( '.' ) )
 		.pipe( debug( { title: '[js]' } ) );
-} );
-
-/**
- * Optimize image files.
- */
-gulp.task( 'img', function() {
-	return gulp.src( plugin.images )
-		.pipe( imagemin() )
-		.pipe( gulp.dest( function( file ) {
-			return file.base;
-		} ) )
-		.pipe( debug( { title: '[img]' } ) );
 } );
 
 /**
@@ -169,7 +156,7 @@ gulp.task( 'composer', function () {
 /**
  * Task: build.
  */
-gulp.task( 'build', gulp.series( gulp.parallel( 'css', 'js', 'img', 'pot', 'composer' ), 'zip' ) );
+gulp.task( 'build', gulp.series( gulp.parallel( 'css', 'js', 'pot', 'composer' ), 'zip' ) );
 
 /**
  * Look out for relevant sass/js changes.

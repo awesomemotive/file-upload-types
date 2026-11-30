@@ -3,7 +3,7 @@ Contributors: wpforms, smub
 Tags: files, upload, file upload, mime, attachments
 Requires at least: 5.5
 Tested up to: 7.0
-Stable tag: 1.5.0
+Stable tag: 1.6.0
 Requires PHP: 7.0
 License: GNU General Public License v2.0 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -81,6 +81,12 @@ Visit <a href="http://www.wpbeginner.com/?utm_source=wprepo&utm_medium=link&utm_
 1. Settings Page
 
 == Changelog ==
+
+= 1.6.0 - 2026-12-01 =
+- Added: Include svg in images defined with wp_get_ext_types if svg is enabled.
+- Fixed: Fill color in uploaded svg files.
+- Fixed: It was unable to use file extensions in capital letters.
+- Fixed: Misspelled "Comma-Separated Values" file type description.
 
 = 1.5.0 - 2024-10-23 =
 - "Add your custom file types" link did not work before clicking on "Add file types manually" link.

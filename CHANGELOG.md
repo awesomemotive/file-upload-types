@@ -1,7 +1,7 @@
 # Changelog
 All notable changes to this project will be documented in this file, formatted via [this recommendation](https://keepachangelog.com/).
 
-## [1.6.0] (UNRELEASED) - 2026-XX-XX
+## [1.6.0] - 2026-12-01
 ### Added
 - Include svg in images defined with wp_get_ext_types if svg is enabled. #90
 

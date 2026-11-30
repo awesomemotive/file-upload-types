@@ -111,7 +111,7 @@ class Sanitizer {
 	/**
 	 * Add SVG to wp_get_ext_types results when it's enabled.
 	 *
-	 * @since {VERSION}
+	 * @since 1.6.0
 	 *
 	 * @param array|mixed $types Array of allowed file types.
 	 *
@@ -135,7 +135,7 @@ class Sanitizer {
 	 *
 	 * Add 'fill' to the list of allowed CSS properties if SVG is enabled.
 	 *
-	 * @since {VERSION}
+	 * @since 1.6.0
 	 *
 	 * @param array|mixed $css CSS properties.
 	 *
@@ -288,7 +288,7 @@ class Sanitizer {
 	/**
 	 * Check if SVG is allowed.
 	 *
-	 * @since {VERSION}
+	 * @since 1.6.0
 	 *
 	 * @return bool
 	 */

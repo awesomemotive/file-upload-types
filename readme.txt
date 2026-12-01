@@ -87,6 +87,7 @@ Visit <a href="http://www.wpbeginner.com/?utm_source=wprepo&utm_medium=link&utm_
 - Fixed: Fill color in uploaded svg files.
 - Fixed: It was unable to use file extensions in capital letters.
 - Fixed: Misspelled "Comma-Separated Values" file type description.
+- Fixed: HTML and SVG type declarations were not detected correctly when sanitizing uploaded files.
 
 = 1.5.0 - 2024-10-23 =
 - "Add your custom file types" link did not work before clicking on "Add file types manually" link.

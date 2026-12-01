@@ -105,12 +105,10 @@ class SanitizerSvg {
 	 */
 	public static function get_type_declaration( string $content ): string {
 
-		$type_declaration = '';
-
-		if ( strpos( $content, '<?xml' ) !== false ) {
-			$type_declaration = substr( $content, 0, strpos( $content, '?>' ) + 2 );
+		if ( preg_match( '/^(?:\xEF\xBB\xBF)?\s*<\?xml\s[^<>?]*\?>/', $content, $matches ) ) {
+			return $matches[0];
 		}
 
-		return $type_declaration;
+		return '';
 	}
 }

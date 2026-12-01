@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file, formatted v
 - Fill color in uploaded svg files. #92
 - It was unable to use file extensions in capital letters. #95
 - Misspelled "Comma-Separated Values" file type description. #96
+- HTML and SVG type declarations were not detected correctly when sanitizing uploaded files. #103
 
 ## [1.5.0] - 2024-10-23
 ### Fixed

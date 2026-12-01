@@ -84,7 +84,8 @@ class Sanitizer {
 	public function sanitize( string $file, string $file_name ): bool {
 
 		if ( $file_name ) {
-			$wp_filetype = wp_check_filetype_and_ext( $file, $file_name );
+			$wp_filetype        = wp_check_filetype_and_ext( $file, $file_name );
+			$wp_filetype['ext'] = strtolower( (string) ( $wp_filetype['ext'] ?? '' ) );
 
 			if ( ! $this->is_risky( $wp_filetype ) ) {
 				return true;
@@ -190,7 +191,7 @@ class Sanitizer {
 
 		}
 
-		$content = wp_kses( $content, $allowed_tags );
+		$content = wp_kses( (string) substr( $content, strlen( $type_declaration ) ), $allowed_tags );
 		$content = $type_declaration . $content;
 
 		if ( ! $content ) { // Error while removing tags.

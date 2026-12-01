@@ -233,12 +233,10 @@ class SanitizerHtml {
 	 */
 	public static function get_type_declaration( string $content ): string {
 
-		$type_declaration = '';
-
-		if ( strpos( $content, '<!DOCTYPE' ) !== false ) {
-			$type_declaration = substr( $content, 0, strpos( $content, '>' ) + 1 );
+		if ( preg_match( '/^(?:\xEF\xBB\xBF)?\s*<!DOCTYPE\s+html\b[^<>\[]*>/i', $content, $matches ) ) {
+			return $matches[0];
 		}
 
-		return $type_declaration;
+		return '';
 	}
 }

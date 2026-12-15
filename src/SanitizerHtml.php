@@ -34,9 +34,6 @@ class SanitizerHtml {
 			'src', 'crossorigin', 'preload', 'autoplay', 'loop', 'muted', 'controls'
 		],
 		'b' => [],
-		'base' => [
-			'href', 'target'
-		],
 		'bdi' => [
 			'dir'
 		],
@@ -48,9 +45,6 @@ class SanitizerHtml {
 		],
 		'body' => [],
 		'br' => [],
-		'button' => [
-			'autofocus', 'disabled', 'form', 'formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget', 'name', 'type', 'value'
-		],
 		'canvas' => [
 			'width', 'height'
 		],
@@ -66,7 +60,6 @@ class SanitizerHtml {
 		'data' => [
 			'value'
 		],
-		'datalist' => [],
 		'dd' => [],
 		'del' => [
 			'cite', 'datetime'
@@ -82,18 +75,12 @@ class SanitizerHtml {
 		'dl' => [],
 		'dt' => [],
 		'em' => [],
-		'embed' => [
-			'src', 'type', 'width', 'height'
-		],
 		'fieldset' => [
 			'disabled', 'form', 'name'
 		],
 		'figcaption' => [],
 		'figure' => [],
 		'footer' => [],
-		'form' => [
-			'accept-charset', 'action', 'autocomplete', 'enctype', 'method', 'name', 'novalidate', 'target'
-		],
 		'h1' => [],
 		'h2' => [],
 		'h3' => [],
@@ -110,9 +97,6 @@ class SanitizerHtml {
 		'img' => [
 			'alt', 'src', 'srcset', 'sizes', 'crossorigin', 'usemap', 'ismap', 'width', 'height', 'referrerpolicy', 'decoding', 'loading'
 		],
-		'input' => [
-			'accept', 'alt', 'autocomplete', 'autofocus', 'checked', 'dirname', 'disabled', 'form', 'formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget', 'height', 'list', 'max', 'maxlength', 'min', 'minlength', 'multiple', 'name', 'pattern', 'placeholder', 'readonly', 'required', 'size', 'src', 'step', 'type', 'value', 'width'
-		],
 		'ins' => [
 			'cite', 'datetime'
 		],
@@ -124,42 +108,24 @@ class SanitizerHtml {
 		'li' => [
 			'value'
 		],
-		'link' => [
-			'href', 'crossorigin', 'rel', 'as', 'media', 'hreflang', 'type', 'sizes', 'referrerpolicy', 'integrity'
-		],
 		'main' => [],
 		'map' => [
 			'name'
 		],
 		'mark' => [],
-		'meta' => [
-			'name', 'http-equiv', 'content', 'charset'
-		],
 		'meter' => [
 			'value', 'min', 'max', 'low', 'high', 'optimum'
 		],
 		'nav' => [],
 		'noframes' => [],
 		'noscript' => [],
-		'object' => [
-			'data', 'type', 'typemustmatch', 'name', 'usemap', 'form', 'width', 'height'
-		],
 		'ol' => [
 			'reversed', 'start', 'type'
-		],
-		'optgroup' => [
-			'disabled', 'label'
-		],
-		'option' => [
-			'disabled', 'label', 'selected', 'value'
 		],
 		'output' => [
 			'for', 'form', 'name'
 		],
 		'p' => [],
-		'param' => [
-			'name', 'value'
-		],
 		'picture' => [],
 		'pre' => [],
 		'progress' => [
@@ -175,9 +141,6 @@ class SanitizerHtml {
 		's' => [],
 		'samp' => [],
 		'section' => [],
-		'select' => [
-			'autocomplete', 'autofocus', 'disabled', 'form', 'multiple', 'name', 'required', 'size'
-		],
 		'small' => [],
 		'source' => [
 			'src', 'type', 'srcset', 'sizes', 'media'
@@ -196,9 +159,6 @@ class SanitizerHtml {
 			'colspan', 'rowspan', 'headers'
 		],
 		'template' => [],
-		'textarea' => [
-			'cols', 'rows', 'autocomplete', 'autofocus', 'dirname', 'disabled', 'form', 'maxlength', 'minlength', 'name', 'placeholder', 'readonly', 'required', 'wrap'
-		],
 		'tfoot' => [],
 		'th' => [
 			'colspan', 'rowspan', 'headers', 'scope', 'abbr'
@@ -238,5 +198,22 @@ class SanitizerHtml {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Whether a browser sniffing a file served without a media type would render it as HTML.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @link https://source.chromium.org/chromium/chromium/src/+/main:net/base/mime_sniffer.cc
+	 *
+	 * @param string $head The first bytes of the file.
+	 *
+	 * @return bool
+	 */
+	public static function is_sniffed_as_html( string $head ): bool {
+
+		// Chrome matches the tag names as prefixes, so "<books>" and "<p/>" are HTML to it as well.
+		return (bool) preg_match( '/^[\t\n\x0B\x0C\r ]*<(?:!doctype html|html|head|script|iframe|h1|div|font|table|a|style|title|b|body|br|p|!--)/i', $head );
 	}
 }

@@ -287,7 +287,11 @@
   },
   {
     "desc": "Atom Syndication Format",
-    "mime": "application/atom+xml",
+    "mime": [
+      "application/atom+xml",
+      "text/xml",
+      "application/xml"
+    ],
     "ext": ".atom, .xml"
   },
   {
@@ -1281,7 +1285,8 @@
     "mime": [
       "application/vnd.google-earth.kml+xml",
       "application/google-earth.kml+xml",
-      "application/xml"
+      "application/xml",
+      "text/xml"
     ],
     "ext": ".kml"
   },

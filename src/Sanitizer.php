@@ -168,13 +168,24 @@ class Sanitizer {
 		// wp_upload_bits() writes the original bits whatever the filter returns, so a file the sanitizer would change is rejected.
 		$sanitized = $this->sanitize_content( $bits, $kind );
 
-		// Recompressing never reproduces another tool's gzip bytes, so a gzipped SVG is compared decompressed.
-		if ( $sanitized !== false && $this->is_gzipped( $bits ) ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			return @gzdecode( $sanitized ) === @gzdecode( $bits );
+		if ( $sanitized === false ) {
+			return false;
 		}
 
-		return $sanitized === $bits;
+		// Recompressing never reproduces another tool's gzip bytes, so a gzipped SVG is compared decompressed.
+		if ( $this->is_gzipped( $bits ) ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$bits = (string) @gzdecode( $bits );
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$sanitized = (string) @gzdecode( $sanitized );
+		}
+
+		if ( $sanitized === $bits ) {
+			return true;
+		}
+
+		// wp_kses() rewrites quotes, "/>" and the case of some names, which leaves an SVG tree as it was.
+		return $kind === self::KIND_SVG && SanitizerSvgTree::is_same( $bits, $sanitized );
 	}
 
 	/**

@@ -364,11 +364,11 @@ final class Plugin {
 		$enabled_types = $this->get_user_enabled_types();
 
 		// Core tried only the first key that matches, so "rss|xml" would hide every mime of "xml".
-		foreach ( $this->get_enabled_keys( $enabled_types, (string) $filename ) as $type_key ) {
+		foreach ( $this->get_enabled_keys( $enabled_types, (string) $filename, $mimes ) as $type_key ) {
 
-			$mimes = array_map( 'sanitize_mime_type', (array) $enabled_types[ $type_key ] );
+			$aliases = array_map( 'sanitize_mime_type', (array) $enabled_types[ $type_key ] );
 
-			foreach ( $mimes as $mime ) {
+			foreach ( $aliases as $mime ) {
 				// Remove filter to avoid infinite redirection.
 				remove_filter( 'wp_check_filetype_and_ext', [ $this, 'real_file_type' ], 999 );
 
@@ -439,16 +439,24 @@ final class Plugin {
 	 *
 	 * @since 1.6.1
 	 *
-	 * @param array  $enabled_types Enabled types in the 'ext => mime' format.
-	 * @param string $filename      File name.
+	 * @param array       $enabled_types Enabled types in the 'ext => mime' format.
+	 * @param string      $filename      File name.
+	 * @param array|mixed $mimes         Mime map the caller passed to wp_check_filetype_and_ext(), if any.
 	 *
 	 * @return array
 	 */
-	private function get_enabled_keys( array $enabled_types, string $filename ): array {
+	private function get_enabled_keys( array $enabled_types, string $filename, $mimes ): array {
+
+		$keys = array_map( 'strval', array_keys( $enabled_types ) );
+
+		// A caller that passes its own map, like the font upload endpoint, allows only the types in it.
+		if ( is_array( $mimes ) && $mimes ) {
+			$keys = array_intersect( $keys, array_map( 'strval', array_keys( $mimes ) ) );
+		}
 
 		return array_values(
 			array_filter(
-				array_map( 'strval', array_keys( $enabled_types ) ),
+				$keys,
 				static function ( $key ) use ( $filename ) {
 
 					return (bool) preg_match( '!\.(' . $key . ')$!i', $filename );

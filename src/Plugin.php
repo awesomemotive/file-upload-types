@@ -354,24 +354,19 @@ final class Plugin {
 	 */
 	public function real_file_type( $file_data, $file, $filename, $mimes, $real_mime ): array { // phpcs:ignore WPForms.PHP.HooksMethod.InvalidPlaceForAddingHooks, Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
 
-		$file_data     = (array) $file_data;
-		$enabled_types = $this->get_user_enabled_types();
-		$type_key      = $this->get_enabled_key( $enabled_types, (string) $filename );
+		$file_data = (array) $file_data;
 
 		// We don't need to do anything if the file uploads normally.
-		if ( empty( $file_data['ext'] ) && empty( $file_data['type'] ) ) {
+		if ( ! empty( $file_data['ext'] ) || ! empty( $file_data['type'] ) ) {
+			return $file_data;
+		}
 
-			// We don't need to do anything if there's no multiple mimes for this extension.
-			if ( $type_key === '' || ! is_array( $enabled_types[ $type_key ] ) ) {
-				return $file_data;
-			}
+		$enabled_types = $this->get_user_enabled_types();
 
-			$mimes = $enabled_types[ $type_key ];
+		// Core tried only the first key that matches, so "rss|xml" would hide every mime of "xml".
+		foreach ( $this->get_enabled_keys( $enabled_types, (string) $filename ) as $type_key ) {
 
-			// First mime will not need this extra behavior.
-			unset( $mimes[0] );
-
-			$mimes = array_map( 'sanitize_mime_type', $mimes );
+			$mimes = array_map( 'sanitize_mime_type', (array) $enabled_types[ $type_key ] );
 
 			foreach ( $mimes as $mime ) {
 				// Remove filter to avoid infinite redirection.
@@ -440,23 +435,25 @@ final class Plugin {
 	}
 
 	/**
-	 * Get the enabled type key, like "atom|xml", that matches the file name the way wp_check_filetype() matches it.
+	 * Get the enabled type keys, like "atom|xml" and "xml", that match the file name the way wp_check_filetype() matches it.
 	 *
 	 * @since 1.6.1
 	 *
 	 * @param array  $enabled_types Enabled types in the 'ext => mime' format.
 	 * @param string $filename      File name.
 	 *
-	 * @return string Empty when no enabled type matches.
+	 * @return array
 	 */
-	private function get_enabled_key( array $enabled_types, string $filename ): string {
+	private function get_enabled_keys( array $enabled_types, string $filename ): array {
 
-		foreach ( array_keys( $enabled_types ) as $key ) {
-			if ( preg_match( '!\.(' . $key . ')$!i', $filename ) ) {
-				return (string) $key;
-			}
-		}
+		return array_values(
+			array_filter(
+				array_map( 'strval', array_keys( $enabled_types ) ),
+				static function ( $key ) use ( $filename ) {
 
-		return '';
+					return (bool) preg_match( '!\.(' . $key . ')$!i', $filename );
+				}
+			)
+		);
 	}
 }

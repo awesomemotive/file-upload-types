@@ -223,6 +223,23 @@ function fut_get_denied_extensions(): array {
 }
 
 /**
+ * Whether a single dot segment names a server-side handler that is never accepted.
+ *
+ * @since 1.6.1
+ *
+ * @param string $extension Single extension segment without dots.
+ *
+ * @return bool
+ */
+function fut_is_denied_extension( string $extension ): bool {
+
+	$extension = strtolower( $extension );
+
+	// Shared hosts map versioned handlers like .php74 and .php82 alongside .php.
+	return in_array( $extension, fut_get_denied_extensions(), true ) || (bool) preg_match( '/^php\d+$/', $extension );
+}
+
+/**
  * Parse a comma-separated extension list, like ".atom, .xml", into the extensions allowed for upload.
  *
  * @since 1.6.1
@@ -240,7 +257,7 @@ function fut_parse_extensions( string $extensions ): array {
 
 		// Each extension becomes part of a regex in wp_check_filetype(), so only literal characters pass.
 		// Every dot segment is checked, as "jpg.php" names a file ending in ".php".
-		if ( preg_match( '/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/', $extension ) && ! array_intersect( explode( '.', $extension ), fut_get_denied_extensions() ) ) {
+		if ( preg_match( '/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/', $extension ) && ! array_filter( explode( '.', $extension ), 'fut_is_denied_extension' ) ) {
 			$parsed[] = $extension;
 		}
 	}

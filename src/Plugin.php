@@ -304,7 +304,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Break document, script and charset extensions inside a file name, as core does for types the user may not upload.
+	 * Break handler, document, script and charset extensions inside a file name.
 	 *
 	 * @since 1.6.1
 	 *
@@ -318,16 +318,18 @@ final class Plugin {
 		$parts    = explode( '.', $filename );
 
 		// Apache applies inner extensions too: "x.html.foo" is served as HTML, "x.utf16le.xml" as UTF-16.
-		if ( count( $parts ) < 3 || $this->can_unfiltered_html( null ) ) {
+		if ( count( $parts ) < 3 ) {
 			return $filename;
 		}
 
 		$last   = array_pop( $parts );
-		$active = array_merge( self::SVG_EXTENSIONS, self::HTML_EXTENSIONS, self::SCRIPT_EXTENSIONS, self::CHARSET_EXTENSIONS );
+		$active = $this->can_unfiltered_html( null )
+			? []
+			: array_merge( self::SVG_EXTENSIONS, self::HTML_EXTENSIONS, self::SCRIPT_EXTENSIONS, self::CHARSET_EXTENSIONS );
 		$inner  = array_map(
 			static function ( $part ) use ( $active ) {
 
-				return in_array( strtolower( $part ), $active, true ) ? $part . '_' : $part;
+				return fut_is_denied_extension( $part ) || in_array( strtolower( $part ), $active, true ) ? $part . '_' : $part;
 			},
 			array_slice( $parts, 1 )
 		);

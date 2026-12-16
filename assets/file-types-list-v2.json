@@ -3756,7 +3756,11 @@
   },
   {
     "desc": "RSS - Really Simple Syndication",
-    "mime": "application/rss+xml",
+    "mime": [
+      "application/rss+xml",
+      "text/xml",
+      "application/xml"
+    ],
     "ext": ".rss, .xml"
   },
   {

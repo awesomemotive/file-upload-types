@@ -146,31 +146,28 @@ class Sanitizer {
 		$bits = (string) $upload['bits'];
 		$kind = $this->get_kind( wp_check_filetype( (string) $upload['name'] ), substr( $bits, 0, 1024 ) );
 
-		return $this->is_safe_bits( $bits, $kind ) ? $upload : $this->get_error_message();
-	}
-
-	/**
-	 * Whether bits can be written as they are.
-	 *
-	 * @since 1.6.1
-	 *
-	 * @param string $bits File content.
-	 * @param string $kind KIND_SVG, KIND_HTML, or empty for any other file.
-	 *
-	 * @return bool
-	 */
-	private function is_safe_bits( string $bits, string $kind ): bool {
-
 		if ( $kind === '' ) {
-			return SanitizerXml::is_inert( $bits );
+			return SanitizerXml::is_inert( $bits ) ? $upload : $this->get_error_message();
 		}
 
 		// wp_upload_bits() writes the original bits whatever the filter returns, so a file the sanitizer would change is rejected.
 		$sanitized = $this->sanitize_content( $bits, $kind );
 
-		if ( $sanitized === false ) {
-			return false;
-		}
+		return $sanitized !== false && $this->is_only_reformatted( $bits, $sanitized, $kind ) ? $upload : $this->get_error_message();
+	}
+
+	/**
+	 * Whether the sanitizer only reformatted the content, so the original can be stored as it is.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $bits      Original content.
+	 * @param string $sanitized Its sanitized copy.
+	 * @param string $kind      KIND_SVG or KIND_HTML.
+	 *
+	 * @return bool
+	 */
+	private function is_only_reformatted( string $bits, string $sanitized, string $kind ): bool {
 
 		// Recompressing never reproduces another tool's gzip bytes, so a gzipped SVG is compared decompressed.
 		if ( $this->is_gzipped( $bits ) ) {
@@ -231,15 +228,18 @@ class Sanitizer {
 			return SanitizerXml::is_inert_file( $file );
 		}
 
-		$content = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$content = $this->sanitize_content( $content, $kind );
+		$original = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$content  = $this->sanitize_content( $original, $kind );
 
 		if ( ! $content ) {
 			return false;
 		}
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		file_put_contents( $file, $content );
+		// Keeping the original keeps the case of names like viewBox and stdDeviation, which wp_kses() lowercases.
+		if ( ! $this->is_only_reformatted( $original, $content, $kind ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $file, $content );
+		}
 
 		return true;
 	}

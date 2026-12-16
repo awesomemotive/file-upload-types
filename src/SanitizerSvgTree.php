@@ -14,15 +14,11 @@ use XMLReader;
 class SanitizerSvgTree {
 
 	/**
-	 * Attributes whose name wp_kses() lowercases, compared case-insensitively. Animation attributes stay exact, as a
-	 * lowercased attributeName is inert while the original is not.
+	 * Elements whose camelCase attributes stay exact, as a lowercased attributeName is inert while the original is not.
 	 *
 	 * @since 1.6.1
 	 */
-	const CASE_FOLDED = [
-		'svg'   => [ 'viewBox', 'preserveAspectRatio' ],
-		'image' => [ 'preserveAspectRatio' ],
-	];
+	const ANIMATION_ELEMENTS = [ 'animate', 'animateTransform' ];
 
 	/**
 	 * Declared encodings read the same by libxml and a browser, whatever charset the server adds.
@@ -189,13 +185,13 @@ class SanitizerSvgTree {
 	 */
 	private static function read_attributes( XMLReader $reader ): array {
 
-		$element    = $reader->name;
+		$folded     = self::get_case_folded()[ $reader->name ] ?? [];
 		$attributes = [];
 
 		while ( $reader->moveToNextAttribute() ) {
 			$name = $reader->name;
 
-			if ( in_array( $name, self::CASE_FOLDED[ $element ] ?? [], true ) ) {
+			if ( in_array( $name, $folded, true ) ) {
 				$name = strtolower( $name );
 			}
 
@@ -206,5 +202,31 @@ class SanitizerSvgTree {
 		sort( $attributes );
 
 		return $attributes;
+	}
+
+	/**
+	 * Get the camelCase attributes of the SVG allow-list, which wp_kses() lowercases, by element.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @return array
+	 */
+	private static function get_case_folded(): array {
+
+		static $folded = null;
+
+		if ( $folded === null ) {
+			$camel_case = array_map(
+				static function ( $names ) {
+
+					return preg_grep( '/[A-Z]/', $names );
+				},
+				SanitizerSvg::ALLOWED
+			);
+
+			$folded = array_diff_key( array_filter( $camel_case ), array_flip( self::ANIMATION_ELEMENTS ) );
+		}
+
+		return $folded;
 	}
 }

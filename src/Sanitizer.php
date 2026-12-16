@@ -471,14 +471,17 @@ class Sanitizer {
 	 */
 	private function reformat_allowed_tags( array $allowed ): array {
 
+		$reformatted = [];
+
+		// wp_kses() looks tags up in lowercase, while SVG keys like "linearGradient" are camelCase.
 		foreach ( $allowed as $element => $attributes ) {
-			$attributes          = array_map( 'strtolower', $attributes );
-			$attributes[]        = 'id';
-			$attributes[]        = 'class';
-			$allowed[ $element ] = array_fill_keys( $attributes, [] );
+			$attributes                            = array_map( 'strtolower', $attributes );
+			$attributes[]                          = 'id';
+			$attributes[]                          = 'class';
+			$reformatted[ strtolower( $element ) ] = array_fill_keys( $attributes, [] );
 		}
 
-		return $allowed;
+		return $reformatted;
 	}
 
 	/**

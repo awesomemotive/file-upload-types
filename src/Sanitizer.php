@@ -171,10 +171,12 @@ class Sanitizer {
 
 		// Recompressing never reproduces another tool's gzip bytes, so a gzipped SVG is compared decompressed.
 		if ( $this->is_gzipped( $bits ) ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$bits = (string) @gzdecode( $bits );
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$sanitized = (string) @gzdecode( $sanitized );
+			$bits      = $this->gzdecode_whole( $bits );
+			$sanitized = $this->gzdecode_whole( $sanitized );
+
+			if ( $bits === false || $sanitized === false ) {
+				return false;
+			}
 		}
 
 		if ( $sanitized === $bits ) {
@@ -307,8 +309,7 @@ class Sanitizer {
 
 		// Maybe unzip.
 		if ( $is_zipped ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$content = @gzdecode( $content );
+			$content = $this->gzdecode_whole( $content );
 
 			if ( $content === false ) {
 				return false;
@@ -444,6 +445,32 @@ class Sanitizer {
 	private function is_gzipped( string $file ): bool {
 
 		return 0 === strpos( $file, "\x1f\x8b" );
+	}
+
+	/**
+	 * Decompress gzip content, refusing one that holds more than the first member, the only one gzdecode() reads.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $content Gzip content.
+	 *
+	 * @return string|false False for a broken stream, a second member or trailing bytes.
+	 */
+	private function gzdecode_whole( string $content ) {
+
+		// PHP before 7.2 cannot tell where the first member ends.
+		if ( ! function_exists( 'inflate_get_read_len' ) ) {
+			return false;
+		}
+
+		$context = inflate_init( ZLIB_ENCODING_GZIP );
+		$decoded = @inflate_add( $context, $content, ZLIB_FINISH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		if ( $decoded === false || inflate_get_status( $context ) !== ZLIB_STREAM_END || inflate_get_read_len( $context ) !== strlen( $content ) ) {
+			return false;
+		}
+
+		return $decoded;
 	}
 
 	/**

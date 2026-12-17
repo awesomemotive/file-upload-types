@@ -165,8 +165,9 @@ class SanitizerXml {
 			$bytes = self::project_utf16( $bytes, $order );
 		}
 
-		// Markup and namespace URIs are ASCII; a non-ASCII byte becomes "x", a name character as the browser reads it, and a control byte "?".
-		return (string) preg_replace( [ '/[\x80-\xFF]/', '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/' ], [ 'x', '?' ], $bytes );
+		// Markup and namespace URIs are ASCII; a non-ASCII byte becomes "x", a name character as the browser reads it, and a control
+		// byte XML forbids "?". DEL is a legal XML character, so it stays: as "?" it would close "<?pi \x7F>" early.
+		return (string) preg_replace( [ '/[\x80-\xFF]/', '/[\x00-\x08\x0B\x0C\x0E-\x1F]/' ], [ 'x', '?' ], $bytes );
 	}
 
 	/**

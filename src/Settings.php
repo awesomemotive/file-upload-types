@@ -17,6 +17,18 @@ class Settings {
 	const SLUG = 'file-upload-types';
 
 	/**
+	 * Capability to manage the settings, Super Admin only on multisite, where the network owns the upload policy.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @return string
+	 */
+	public static function get_capability(): string {
+
+		return is_multisite() ? 'manage_network_options' : 'manage_options';
+	}
+
+	/**
 	 * Initialize.
 	 *
 	 * @since 1.1.0
@@ -133,7 +145,7 @@ class Settings {
 		add_options_page(
 			esc_html__( 'File Upload Types', 'file-upload-types' ),
 			esc_html__( 'File Upload Types', 'file-upload-types' ),
-			'manage_options',
+			self::get_capability(),
 			self::SLUG,
 			[ $this, 'display' ]
 		);
@@ -292,6 +304,11 @@ class Settings {
 							continue;
 						}
 
+						// A type saved before 1.6.1 with an extension no longer accepted uploads nothing.
+						if ( fut_normalize_extensions( (string) $type['ext'] ) === '' ) {
+							continue;
+						}
+
 						if ( is_array( $type['mime'] ) ) {
 							$type['mime'] = implode( '</br>', $type['mime'] );
 						}
@@ -317,7 +334,8 @@ class Settings {
 
 				foreach ( $available_types as $type ) {
 
-					if ( in_array( $type['ext'], $enabled_types, true ) ) {
+					// A catalogue type whose every extension is denied, like .svc, could never be uploaded.
+					if ( in_array( $type['ext'], $enabled_types, true ) || fut_normalize_extensions( (string) $type['ext'] ) === '' ) {
 						continue;
 					}
 
@@ -519,7 +537,8 @@ class Settings {
 
 		if (
 			! isset( $_POST['file_upload_types_nonce_field'] ) ||
-			! wp_verify_nonce( sanitize_key( $_POST['file_upload_types_nonce_field'] ), 'file_upload_types_settings_save' )
+			! wp_verify_nonce( sanitize_key( $_POST['file_upload_types_nonce_field'] ), 'file_upload_types_settings_save' ) ||
+			! current_user_can( self::get_capability() )
 		) {
 			return;
 		}
@@ -548,19 +567,11 @@ class Settings {
 		}
 
 		$types               = get_option( 'file_upload_types', [] );
-		$stored_custom_types = isset( $types['custom'] ) ? (array) $types['custom'] : [];
-
-		foreach ( $stored_custom_types as $key => $value ) {
-
-			if ( ! in_array( $value['ext'], $enabled_types, true ) ) {
-				unset( $stored_custom_types[ $key ] );
-			}
-
-			// Remove a duplicate type of the same extension.
-			if ( in_array( $value['ext'], array_column( $custom_types, 'ext' ), true ) ) {
-				unset( $stored_custom_types[ $key ] );
-			}
-		}
+		$stored_custom_types = $this->get_kept_custom_types(
+			isset( $types['custom'] ) ? (array) $types['custom'] : [],
+			$enabled_types,
+			array_column( $custom_types, 'ext' )
+		);
 
 		$enabled_types = array_merge( $enabled_types, $available_types );
 
@@ -581,6 +592,35 @@ class Settings {
 				<?php
 			}
 		);
+	}
+
+	/**
+	 * Get the stored custom types kept on save, normalized, without those whose extensions are no longer accepted.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param array $stored_custom_types Custom types from the option.
+	 * @param array $enabled_types       Extensions left checked in the form.
+	 * @param array $new_extensions      Extensions of the custom types added in this save.
+	 *
+	 * @return array
+	 */
+	private function get_kept_custom_types( array $stored_custom_types, array $enabled_types, array $new_extensions ): array {
+
+		$kept = [];
+
+		foreach ( $stored_custom_types as $type ) {
+			$ext = fut_normalize_extensions( (string) ( $type['ext'] ?? '' ) );
+
+			// A newly added type of the same extension replaces the stored one.
+			if ( $ext === '' || ! in_array( $type['ext'], $enabled_types, true ) || in_array( $ext, $new_extensions, true ) ) {
+				continue;
+			}
+
+			$kept[] = array_merge( $type, [ 'ext' => $ext ] );
+		}
+
+		return $kept;
 	}
 
 	/**
@@ -645,6 +685,10 @@ class Settings {
 		}
 
 		check_admin_referer( 'enable-multiple-mime-types-support' );
+
+		if ( ! current_user_can( self::get_capability() ) ) {
+			return;
+		}
 
 		update_option( 'file_upload_types_multiple_mimes', 'enabled' );
 
@@ -762,6 +806,10 @@ class Settings {
 	public function check_sample() {
 
 		check_ajax_referer( 'file_upload_types_nonce', 'nonce' );
+
+		if ( ! current_user_can( self::get_capability() ) ) {
+			wp_send_json_error( [], 403 );
+		}
 
 		if ( ! isset( $_FILES['file'] ) ) {
 			wp_send_json_error(

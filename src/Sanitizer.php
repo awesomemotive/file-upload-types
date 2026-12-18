@@ -3,11 +3,41 @@
 namespace FileUploadTypes;
 
 /**
- * Sanitize SVG and HTML files from JS and PHP tags.
+ * Sanitize uploaded SVG and HTML files, and reject XML active content in any upload.
  *
  * @since 1.5.0
  */
 class Sanitizer {
+
+	/**
+	 * SVG file, sanitized with the SVG allow-list.
+	 *
+	 * @since 1.6.1
+	 */
+	const KIND_SVG = 'svg';
+
+	/**
+	 * HTML file, sanitized with the HTML allow-list.
+	 *
+	 * @since 1.6.1
+	 */
+	const KIND_HTML = 'html';
+
+	/**
+	 * Extensions every web server serves with an XML media type, where the HTML sniff would strip a data file's own tags.
+	 *
+	 * @since 1.6.1
+	 */
+	const LABELLED_EXTENSIONS = [ 'xml' ];
+
+	/**
+	 * Modern uploader files rejected in this request, so the type check WPForms runs next refuses them.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @var array
+	 */
+	private $rejected_paths = [];
 
 	/**
 	 * Hooks.
@@ -16,17 +46,19 @@ class Sanitizer {
 	 */
 	public function hooks() {
 
-		add_action( 'wpforms_pro_forms_fields_file_upload_chunk_finalize_saved', [ $this, 'sanitize' ], 10, 2 );
-		add_action( 'wpforms_ajax_submit_before_processing', [ $this, 'before_wpforms_processing' ] );
+		add_action( 'wpforms_pro_forms_fields_file_upload_chunk_finalize_saved', [ $this, 'sanitize_chunk' ], 10, 2 );
+		add_action( 'wpforms_process_before', [ $this, 'before_wpforms_processing' ] );
 		add_filter( 'wp_handle_sideload_prefilter', [ $this, 'handle_upload' ] );
 		add_filter( 'wp_handle_upload_prefilter', [ $this, 'handle_upload' ] );
+		add_filter( 'wp_upload_bits', [ $this, 'handle_upload_bits' ] );
+		add_filter( 'wp_check_filetype_and_ext', [ $this, 'reject_unsafe_path' ], PHP_INT_MAX, 2 );
 
 		add_filter( 'ext2type', [ $this, 'include_svg' ] );
 		add_filter( 'safe_style_css', [ $this, 'safe_style_css' ] );
 	}
 
 	/**
-	 * Sanitize files uploaded via WPForms Pro.
+	 * Sanitize files uploaded via WPForms Pro classic uploader.
 	 *
 	 * @since 1.5.0
 	 */
@@ -37,18 +69,126 @@ class Sanitizer {
 			return;
 		}
 
-		foreach ( $_FILES as $file ) {
+		foreach ( $_FILES as $key => $file ) {
 			if ( $file['error'] !== UPLOAD_ERR_OK ) {
 				continue;
 			}
 
-			$this->handle_upload( $file );
+			// WPForms reports an upload error code as a field error and never stores the file.
+			if ( ! $this->sanitize( (string) $file['tmp_name'], (string) $file['name'] ) ) {
+				$_FILES[ $key ]['error'] = UPLOAD_ERR_EXTENSION;
+			}
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 	}
 
 	/**
-	 * Sanitize SVG/HTML files from malicious tags (PHP and JavaScript).
+	 * Sanitize a file assembled by the WPForms Pro modern uploader.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string|mixed $path      Assembled file path.
+	 * @param string|mixed $file_name File name.
+	 */
+	public function sanitize_chunk( $path, $file_name ) {
+
+		$path = (string) $path;
+
+		if ( $this->sanitize( $path, (string) $file_name ) ) {
+			return;
+		}
+
+		// Chunk::finalize() still removes its chunks, then the WPForms type check rejects and deletes the emptied file.
+		file_put_contents( $path, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->rejected_paths[] = wp_normalize_path( $path );
+	}
+
+	/**
+	 * Report a modern uploader file rejected by the sanitizer as a disallowed type.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param array|mixed  $file_data File data with 'ext', 'type' and 'proper_filename' keys.
+	 * @param string|mixed $file      Full path to the file.
+	 *
+	 * @return array
+	 */
+	public function reject_unsafe_path( $file_data, $file ): array {
+
+		if ( ! in_array( wp_normalize_path( (string) $file ), $this->rejected_paths, true ) ) {
+			return (array) $file_data;
+		}
+
+		return [
+			'ext'             => false,
+			'type'            => false,
+			'proper_filename' => false,
+		];
+	}
+
+	/**
+	 * Reject unsafe content written through wp_upload_bits(), used by XML-RPC media uploads.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param array|string|mixed $upload Pending upload with 'name' and 'bits', or an error message.
+	 *
+	 * @return array|string|mixed Upload to proceed, error message to abort.
+	 */
+	public function handle_upload_bits( $upload ) {
+
+		// An empty file is a placeholder, like the one the WordPress importer writes before streaming the content into it.
+		if ( ! is_array( $upload ) || ! isset( $upload['name'], $upload['bits'] ) || $upload['bits'] === '' ) {
+			return $upload;
+		}
+
+		$bits = (string) $upload['bits'];
+		$kind = $this->get_kind( wp_check_filetype( (string) $upload['name'] ), substr( $bits, 0, 1024 ) );
+
+		if ( $kind === '' ) {
+			return SanitizerXml::is_inert( $bits ) ? $upload : $this->get_error_message();
+		}
+
+		// wp_upload_bits() writes the original bits whatever the filter returns, so a file the sanitizer would change is rejected.
+		$sanitized = $this->sanitize_content( $bits, $kind );
+
+		return $sanitized !== false && $this->is_only_reformatted( $bits, $sanitized, $kind ) ? $upload : $this->get_error_message();
+	}
+
+	/**
+	 * Whether the sanitizer only reformatted the content, so the original can be stored as it is.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $bits      Original content.
+	 * @param string $sanitized Its sanitized copy.
+	 * @param string $kind      KIND_SVG or KIND_HTML.
+	 *
+	 * @return bool
+	 */
+	private function is_only_reformatted( string $bits, string $sanitized, string $kind ): bool {
+
+		// Recompressing never reproduces another tool's gzip bytes, so a gzipped SVG is compared decompressed.
+		if ( $this->is_gzipped( $bits ) ) {
+			$bits      = $this->gzdecode_whole( $bits );
+			$sanitized = $this->gzdecode_whole( $sanitized );
+
+			if ( $bits === false || $sanitized === false ) {
+				return false;
+			}
+		}
+
+		if ( $sanitized === $bits ) {
+			return true;
+		}
+
+		// wp_kses() rewrites quotes, "/>" and the case of some names, which leaves an SVG tree as it was.
+		return $kind === self::KIND_SVG && SanitizerSvgTree::is_same( $bits, $sanitized );
+	}
+
+	/**
+	 * Sanitize SVG/HTML files from malicious tags (PHP and JavaScript), and reject files with XML active content.
 	 *
 	 * @since 1.5.0
 	 *
@@ -65,7 +205,7 @@ class Sanitizer {
 		}
 
 		if ( ! $this->sanitize( (string) $file['tmp_name'], (string) ( $file['name'] ?? '' ) ) ) {
-			$file['error'] = esc_html__( 'The SVG file could not be sanitized.', 'file-upload-types' );
+			$file['error'] = $this->get_error_message();
 		}
 
 		return $file;
@@ -83,28 +223,25 @@ class Sanitizer {
 	 */
 	public function sanitize( string $file, string $file_name ): bool {
 
-		if ( $file_name ) {
-			$wp_filetype        = wp_check_filetype_and_ext( $file, $file_name );
-			$wp_filetype['ext'] = strtolower( (string) ( $wp_filetype['ext'] ?? '' ) );
+		$head = (string) file_get_contents( $file, false, null, 0, 1024 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$kind = $this->get_kind( wp_check_filetype_and_ext( $file, $file_name !== '' ? $file_name : wp_basename( $file ) ), $head );
 
-			if ( ! $this->is_risky( $wp_filetype ) ) {
-				return true;
-			}
+		if ( $kind === '' ) {
+			return SanitizerXml::is_inert_file( $file );
 		}
 
-		$ext  = $wp_filetype['ext'] ?? '';
-		$type = $ext === 'svg' ? 'svg' : 'html';
-
-		$content = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-
-		$content = $this->sanitize_content( $content, $type );
+		$original = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$content  = $this->sanitize_content( $original, $kind );
 
 		if ( ! $content ) {
 			return false;
 		}
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		file_put_contents( $file, $content );
+		// Keeping the original keeps the case of names like viewBox and stdDeviation, which wp_kses() lowercases.
+		if ( ! $this->is_only_reformatted( $original, $content, $kind ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $file, $content );
+		}
 
 		return true;
 	}
@@ -172,27 +309,14 @@ class Sanitizer {
 
 		// Maybe unzip.
 		if ( $is_zipped ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$content = @gzdecode( $content );
+			$content = $this->gzdecode_whole( $content );
 
 			if ( $content === false ) {
 				return false;
 			}
 		}
 
-		$content = $this->remove_js_tags( $content );
-
-		if ( $type === 'svg' ) {
-			$allowed_tags     = $this->reformat_allowed_tags( SanitizerSvg::ALLOWED );
-			$type_declaration = SanitizerSvg::get_type_declaration( $content );
-		} else {
-			$allowed_tags     = $this->reformat_allowed_tags( SanitizerHtml::ALLOWED );
-			$type_declaration = SanitizerHtml::get_type_declaration( $content );
-
-		}
-
-		$content = wp_kses( (string) substr( $content, strlen( $type_declaration ) ), $allowed_tags );
-		$content = $type_declaration . $content;
+		$content = $this->kses_content( $content, $type );
 
 		if ( ! $content ) { // Error while removing tags.
 			return false;
@@ -208,13 +332,35 @@ class Sanitizer {
 	}
 
 	/**
+	 * Strip what the allow-list of the type does not permit, keeping the XML declaration or doctype in front.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $content File content, decompressed.
+	 * @param string $type    KIND_SVG or KIND_HTML.
+	 *
+	 * @return string
+	 */
+	private function kses_content( string $content, string $type ): string {
+
+		$content          = $this->remove_js_tags( $content );
+		$is_svg           = $type === self::KIND_SVG;
+		$allowed_tags     = $this->reformat_allowed_tags( $is_svg ? SanitizerSvg::ALLOWED : SanitizerHtml::ALLOWED );
+		$type_declaration = $is_svg ? SanitizerSvg::get_type_declaration( $content ) : SanitizerHtml::get_type_declaration( $content );
+
+		return $type_declaration . wp_kses( (string) substr( $content, strlen( $type_declaration ) ), $allowed_tags );
+	}
+
+	/**
 	 * Check if the file is a risky file type.
 	 *
 	 * @since 1.5.0
+	 * @since 1.6.1 Added the `$segments` parameter.
 	 *
-	 * @param array $file File data.
+	 * @param array $file     File data.
+	 * @param array $segments Dot-separated segments of the extension, as "foo.html" names an HTML file.
 	 */
-	private function is_risky( array $file ): bool {
+	private function is_risky( array $file, array $segments ): bool {
 
 		/**
 		 * Filter to allow adding risky file extensions.
@@ -226,15 +372,65 @@ class Sanitizer {
 		 */
 		$risky_extensions = apply_filters(
 			'file_upload_types_sanitizer_is_risky_extensions',
-			[ 'svg', 'html', 'htm', 'xhtml', 'phtml' ],
+			array_merge( Plugin::SVG_EXTENSIONS, Plugin::HTML_EXTENSIONS ),
 			$file
 		);
 
-		return in_array(
-			$file['ext'] ?? '',
-			$risky_extensions,
-			true
-		);
+		return (bool) array_intersect( $segments, $risky_extensions );
+	}
+
+	/**
+	 * Get how a file is sanitized, from its extension, the media type it was registered with and its first bytes.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param array|mixed $file File data with 'ext' and 'type' keys.
+	 * @param string      $head The first bytes of the file.
+	 *
+	 * @return string KIND_SVG or KIND_HTML, empty for a file only checked for XML active content.
+	 */
+	private function get_kind( $file, string $head ): string {
+
+		$file     = (array) $file;
+		$ext      = strtolower( (string) ( $file['ext'] ?? '' ) );
+		$type     = strtolower( (string) ( $file['type'] ?? '' ) );
+		$file     = array_merge( $file, [ 'ext' => $ext ] );
+		$segments = explode( '.', $ext );
+
+		$kinds = [
+			self::KIND_SVG  => array_intersect( $segments, Plugin::SVG_EXTENSIONS ) || $type === 'image/svg+xml',
+			self::KIND_HTML => $this->is_risky( $file, $segments ) || in_array( $type, [ 'text/html', 'application/xhtml+xml' ], true ) || $this->is_sniffed_html( $ext, $head ),
+		];
+
+		return (string) array_search( true, $kinds, true );
+	}
+
+	/**
+	 * Whether a file of a type this plugin added starts the way a browser sniffs as HTML when the server sends no media type.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $ext  File extension.
+	 * @param string $head The first bytes of the file.
+	 *
+	 * @return bool
+	 */
+	private function is_sniffed_html( string $ext, string $head ): bool {
+
+		// Servers send a media type for core extensions and for XML, so only other types this plugin added reach a browser unlabelled.
+		return SanitizerHtml::is_sniffed_as_html( $head ) && ! in_array( $ext, self::LABELLED_EXTENSIONS, true ) && Plugin::get_instance()->is_enabled_extension( $ext );
+	}
+
+	/**
+	 * Get the error shown when an upload is rejected.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @return string
+	 */
+	private function get_error_message(): string {
+
+		return esc_html__( 'This file may contain unsafe content and cannot be uploaded.', 'file-upload-types' );
 	}
 
 	/**
@@ -249,6 +445,32 @@ class Sanitizer {
 	private function is_gzipped( string $file ): bool {
 
 		return 0 === strpos( $file, "\x1f\x8b" );
+	}
+
+	/**
+	 * Decompress gzip content, refusing one that holds more than the first member, the only one gzdecode() reads.
+	 *
+	 * @since 1.6.1
+	 *
+	 * @param string $content Gzip content.
+	 *
+	 * @return string|false False for a broken stream, a second member or trailing bytes.
+	 */
+	private function gzdecode_whole( string $content ) {
+
+		// PHP before 7.2 cannot tell where the first member ends.
+		if ( ! function_exists( 'inflate_get_read_len' ) ) {
+			return false;
+		}
+
+		$context = inflate_init( ZLIB_ENCODING_GZIP );
+		$decoded = @inflate_add( $context, $content, ZLIB_FINISH ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		if ( $decoded === false || inflate_get_status( $context ) !== ZLIB_STREAM_END || inflate_get_read_len( $context ) !== strlen( $content ) ) {
+			return false;
+		}
+
+		return $decoded;
 	}
 
 	/**
@@ -276,14 +498,17 @@ class Sanitizer {
 	 */
 	private function reformat_allowed_tags( array $allowed ): array {
 
+		$reformatted = [];
+
+		// wp_kses() looks tags up in lowercase, while SVG keys like "linearGradient" are camelCase.
 		foreach ( $allowed as $element => $attributes ) {
-			$attributes          = array_map( 'strtolower', $attributes );
-			$attributes[]        = 'id';
-			$attributes[]        = 'class';
-			$allowed[ $element ] = array_fill_keys( $attributes, [] );
+			$attributes                            = array_map( 'strtolower', $attributes );
+			$attributes[]                          = 'id';
+			$attributes[]                          = 'class';
+			$reformatted[ strtolower( $element ) ] = array_fill_keys( $attributes, [] );
 		}
 
-		return $allowed;
+		return $reformatted;
 	}
 
 	/**

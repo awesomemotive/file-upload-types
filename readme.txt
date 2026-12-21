@@ -181,6 +181,14 @@ Some common file types and file extensions that WordPress supports uploading by 
 Having problems uploading permitted file types or with a big file upload? Some <a href="https://www.wpbeginner.com/wordpress-hosting/?utm_source=wprepo&utm_medium=link&utm_campaign=fileuploadtypes&utm_content=readme" rel="friend" title="
 WordPress hosting providers">WordPress hosting providers</a> don't allow you to add all file types, even if you add file types to your media file library with the File Upload types plugin. Hosts can also limit the maximum file upload size you can accept.
 
+= Why can't I upload some file types even after I enable them? =
+
+Extensions a web server can execute, such as .php, .phtml, .phar, .cgi, .asp or .jsp, are never accepted. JavaScript files can be uploaded only by users who are allowed to post unfiltered HTML, as in WordPress itself. SVG, HTML and XML files are checked for scripts on upload, and a file that cannot be made safe is rejected.
+
+= Who can change the settings on a multisite network? =
+
+On multisite, only Super Admins can open the File Upload Types settings, because the network decides which file types its sites accept.
+
 = I found a bug, now what? =
 
 If you've stumbled upon a bug, the best place to report it is in the <a href="https://github.com/awesomemotive/file-upload-types">File Upload Types GitHub repository</a>. GitHub is where the plugin is actively developed, and posting there will get your issue quickly seen by our developers. Once posted, we'll review your bug report and triage the bug. When creating an issue, the more details you can add to your report, the faster the bug can be solved.

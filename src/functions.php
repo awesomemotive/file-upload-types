@@ -180,9 +180,109 @@ if ( ! function_exists( '_fut_update_file_data_extensions' ) ) {
 	function _fut_update_file_data_extensions( array $file_data, array $extensions ): array {
 
 		foreach ( $extensions as $key => $extension ) {
-			$file_data[ $key ]['ext'] = '.' . strtolower( ltrim( $extension, '.' ) );
+			$file_data[ $key ]['ext'] = fut_normalize_extensions( (string) $extension );
 		}
 
 		return $file_data;
 	}
+}
+
+/**
+ * Normalize a comma-separated extension list to the stored ".jpg, .jpeg" form.
+ *
+ * @since 1.6.1
+ *
+ * @param string $extensions Comma-separated extensions.
+ *
+ * @return string Empty when no extension is allowed.
+ */
+function fut_normalize_extensions( string $extensions ): string {
+
+	$parsed = fut_parse_extensions( $extensions );
+
+	return $parsed ? '.' . implode( ', .', $parsed ) : '';
+}
+
+/**
+ * Extensions a web server may execute or pass to a special handler, which are never accepted as an upload type.
+ *
+ * @since 1.6.1
+ *
+ * @return array
+ */
+function fut_get_denied_extensions(): array {
+
+	// .cer stays allowed for certificates, as only IIS 6 ran it as ASP.
+	// phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.ArrayItemNoNewLine
+	return [
+		'php', 'php2', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phps', 'phpt', 'pht', 'phtm', 'phtml', 'phar',
+		'cgi', 'pl', 'py', 'asp', 'aspx', 'asa', 'asax', 'ashx', 'asmx', 'cshtml', 'vbhtml', 'config',
+		'svc', 'xamlx', 'xoml', 'jsp', 'jspx', 'cfm', 'cfml', 'cfc', 'shtml', 'shtm', 'stm', 'var', 'asis', 'htaccess', 'htpasswd',
+	];
+	// phpcs:enable WordPress.Arrays.ArrayDeclarationSpacing.ArrayItemNoNewLine
+}
+
+/**
+ * Whether a single dot segment names a server-side handler that is never accepted.
+ *
+ * @since 1.6.1
+ *
+ * @param string $extension Single extension segment without dots.
+ *
+ * @return bool
+ */
+function fut_is_denied_extension( string $extension ): bool {
+
+	$extension = strtolower( $extension );
+
+	// Shared hosts map versioned handlers like .php74 and .php82 alongside .php.
+	return in_array( $extension, fut_get_denied_extensions(), true ) || (bool) preg_match( '/^php\d+$/', $extension );
+}
+
+/**
+ * Parse a comma-separated extension list, like ".atom, .xml", into the extensions allowed for upload.
+ *
+ * @since 1.6.1
+ *
+ * @param string $extensions Comma-separated extensions.
+ *
+ * @return array
+ */
+function fut_parse_extensions( string $extensions ): array {
+
+	$parsed = [];
+
+	foreach ( explode( ',', strtolower( $extensions ) ) as $extension ) {
+		$extension = trim( $extension, " \t\n\r\0\x0B." );
+
+		// Each extension becomes part of a regex in wp_check_filetype(), so only literal characters pass.
+		// Every dot segment is checked, as "jpg.php" names a file ending in ".php".
+		if ( preg_match( '/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/', $extension ) && ! array_filter( explode( '.', $extension ), 'fut_is_denied_extension' ) ) {
+			$parsed[] = $extension;
+		}
+	}
+
+	return array_values( array_unique( $parsed ) );
+}
+
+/**
+ * Build an upload_mimes key, like "atom|xml", from a comma-separated extension list.
+ *
+ * @since 1.6.1
+ *
+ * @param string $extensions Comma-separated extensions.
+ *
+ * @return string Empty when no extension is allowed.
+ */
+function fut_get_extensions_pattern( string $extensions ): string {
+
+	$patterns = array_map(
+		static function ( $extension ) {
+
+			return str_replace( '.', '\.', $extension );
+		},
+		fut_parse_extensions( $extensions )
+	);
+
+	return implode( '|', $patterns );
 }

@@ -1,7 +1,7 @@
 # Changelog
 All notable changes to this project will be documented in this file, formatted via [this recommendation](https://keepachangelog.com/).
 
-## [1.6.1] (UNRELEASED) - 2026-XX-XX
+## [1.6.1] - 2026-12-21
 ### Changed
 - Improved validation and sanitization of uploaded files.
 

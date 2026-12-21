@@ -15,7 +15,7 @@
  * Author URI:        https://wpforms.com
  * License:           GPL v2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Version:           1.6.0
+ * Version:           1.6.1
  * Requires at least: 5.5
  * Requires PHP:      7.0
  * Text Domain:       file-upload-types
@@ -34,7 +34,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @since 1.0.0
  */
-const FILE_UPLOAD_TYPES_VERSION = '1.6.0';
+const FILE_UPLOAD_TYPES_VERSION = '1.6.1';
 
 /**
  * Plugin file.
